@@ -361,6 +361,22 @@ pub fn build_app(interactive_output: bool) -> Command {
                 ),
         )
         .arg(
+            Arg::new("markdown")
+                .long("markdown")
+                .overrides_with("markdown")
+                .value_name("command")
+                .default_value("mdcat")
+                .hide_default_value(true)
+                .help("Markdown renderer (*mdcat*, or 'native' for built-in).")
+                .long_help(
+                    "Set the external program used to render Markdown files. \
+                    The default is 'mdcat'. Use '--markdown=native' to disable \
+                    external rendering and use bat's built-in syntax highlighting. \
+                    When set to a non-'native' value and the input is Markdown, \
+                    bat delegates rendering entirely to the specified program.",
+                ),
+        )
+        .arg(
             Arg::new("map-syntax")
                 .short('m')
                 .long("map-syntax")

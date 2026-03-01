@@ -15,6 +15,7 @@ use std::io;
 use std::io::{BufReader, Write};
 use std::path::Path;
 use std::process;
+use std::process::Command;
 
 use bat::output::{OutputHandle, OutputType};
 use bat::theme::DetectColorScheme;
@@ -283,6 +284,55 @@ fn run_controller(inputs: Vec<Input>, config: &Config, cache_dir: &Path) -> Resu
     controller.run(inputs, None)
 }
 
+fn is_markdown_file(name: &str) -> bool {
+    Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|ext| ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown"))
+        .unwrap_or(false)
+}
+
+fn should_delegate_markdown(inputs: &[Input], language: Option<&str>, markdown_cmd: &str) -> bool {
+    if markdown_cmd == "native" {
+        return false;
+    }
+    if let Some(lang) = language {
+        return lang.eq_ignore_ascii_case("md") || lang.eq_ignore_ascii_case("markdown");
+    }
+    let has_stdin = inputs.iter().any(Input::is_stdin);
+    let has_files = inputs.iter().any(|i| !i.is_stdin());
+    if has_stdin && has_files {
+        return false;
+    }
+    inputs.iter().all(|input| is_markdown_file(input.description().title()))
+}
+
+fn exec_markdown(inputs: &[Input], cmd_name: &str) -> ! {
+    let mut cmd = Command::new(cmd_name);
+    for input in inputs {
+        if !input.is_stdin() {
+            cmd.arg(input.description().title());
+        }
+    }
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        let err = cmd.exec();
+        eprintln!("bat: failed to execute '{cmd_name}': {err}");
+        process::exit(1);
+    }
+
+    #[cfg(not(unix))]
+    match cmd.status() {
+        Ok(status) => process::exit(status.code().unwrap_or(1)),
+        Err(err) => {
+            eprintln!("bat: failed to execute '{cmd_name}': {err}");
+            process::exit(1);
+        }
+    }
+}
+
 #[cfg(feature = "bugreport")]
 fn invoke_bugreport(app: &App, cache_dir: &Path) {
     use bugreport::{bugreport, collector::*, format::Markdown};
@@ -419,9 +469,93 @@ fn run() -> Result<bool> {
                 writeln!(io::stdout(), "{}", bat::assets::get_acknowledgements())?;
                 Ok(true)
             } else {
+                let markdown_cmd = app
+                    .matches
+                    .get_one::<String>("markdown")
+                    .map(|s| s.as_str())
+                    .unwrap_or("mdcat");
+                if should_delegate_markdown(&inputs, config.language, markdown_cmd) {
+                    exec_markdown(&inputs, markdown_cmd);
+                }
                 run_controller(inputs, &config, cache_dir)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod markdown_tests {
+    use super::*;
+
+    #[test]
+    fn detect_by_extension() {
+        assert!(is_markdown_file("README.md"));
+        assert!(is_markdown_file("README.MD"));
+        assert!(is_markdown_file("notes.markdown"));
+        assert!(is_markdown_file("/path/to/doc.md"));
+    }
+
+    #[test]
+    fn reject_non_markdown() {
+        assert!(!is_markdown_file("main.rs"));
+        assert!(!is_markdown_file("STDIN"));
+        assert!(!is_markdown_file("data.json"));
+        assert!(!is_markdown_file("file.txt"));
+        assert!(!is_markdown_file("no_extension"));
+    }
+
+    #[test]
+    fn delegate_by_language() {
+        let inputs: Vec<Input> = vec![];
+        assert!(should_delegate_markdown(&inputs, Some("md"), "mdcat"));
+        assert!(should_delegate_markdown(&inputs, Some("Markdown"), "mdcat"));
+        assert!(should_delegate_markdown(&inputs, Some("MD"), "mdcat"));
+    }
+
+    #[test]
+    fn no_delegate_for_native() {
+        let inputs: Vec<Input> = vec![];
+        assert!(!should_delegate_markdown(&inputs, Some("md"), "native"));
+    }
+
+    #[test]
+    fn no_delegate_for_non_markdown_language() {
+        let inputs: Vec<Input> = vec![];
+        assert!(!should_delegate_markdown(&inputs, Some("json"), "mdcat"));
+        assert!(!should_delegate_markdown(&inputs, Some("rust"), "mdcat"));
+    }
+
+    #[test]
+    fn delegate_by_file_extension() {
+        let inputs = vec![Input::ordinary_file("README.md")];
+        assert!(should_delegate_markdown(&inputs, None, "mdcat"));
+    }
+
+    #[test]
+    fn no_delegate_for_non_markdown_file() {
+        let inputs = vec![Input::ordinary_file("main.rs")];
+        assert!(!should_delegate_markdown(&inputs, None, "mdcat"));
+    }
+
+    #[test]
+    fn no_delegate_for_mixed_files() {
+        let inputs = vec![
+            Input::ordinary_file("README.md"),
+            Input::ordinary_file("main.rs"),
+        ];
+        assert!(!should_delegate_markdown(&inputs, None, "mdcat"));
+    }
+
+    #[test]
+    fn delegate_stdin_with_language() {
+        let inputs = vec![Input::stdin()];
+        assert!(should_delegate_markdown(&inputs, Some("md"), "mdcat"));
+    }
+
+    #[test]
+    fn no_delegate_stdin_without_language() {
+        let inputs = vec![Input::stdin()];
+        assert!(!should_delegate_markdown(&inputs, None, "mdcat"));
     }
 }
 
