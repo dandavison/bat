@@ -1,5 +1,7 @@
 #compdef {{PROJECT_EXECUTABLE}}
 
+_{{PROJECT_EXECUTABLE}}() {
+
 local curcontext="$curcontext" ret=1
 local -a state state_descr line
 typeset -A opt_args
@@ -45,6 +47,7 @@ _{{PROJECT_EXECUTABLE}}_main() {
         --paging='[specify when to use the pager]:when:(auto never always)'
         '(-P --no-paging)'--no-paging'[alias for --paging=never]'
         --pager='[determine which pager to use]:command:'
+        --markdown='[set external markdown renderer (native for built-in)]:command:'
         '(-m --map-syntax)'{-m+,--map-syntax=}'[map a glob pattern to an existing syntax name]: :->syntax-maps'
         --ignored-suffix='[ignore extension]:suffix:'
         '(--theme)'--theme='[set the color theme for syntax highlighting]:theme:->theme_preferences'
@@ -126,3 +129,11 @@ case $words[2] in
         _{{PROJECT_EXECUTABLE}}_main
     ;;
 esac
+
+}
+
+if [ "$funcstack[1]" = "_{{PROJECT_EXECUTABLE}}" ]; then
+    _{{PROJECT_EXECUTABLE}} "$@"
+else
+    compdef _{{PROJECT_EXECUTABLE}} {{PROJECT_EXECUTABLE}}
+fi

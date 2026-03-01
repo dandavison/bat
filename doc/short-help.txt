@@ -39,6 +39,8 @@ Options:
           When to show the decorations (*auto*, never, always).
       --paging <when>
           Specify when to use the pager, or use `-P` to disable (*auto*, never, always).
+      --markdown <command>
+          Markdown renderer (*mdcat*, or 'native' for built-in).
   -m, --map-syntax <glob:syntax>
           Use the specified syntax for files matching the glob pattern ('*.cpp:C++').
       --theme <theme>

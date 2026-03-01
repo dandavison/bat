@@ -483,6 +483,24 @@ fn run() -> Result<bool> {
     }
 }
 
+fn main() {
+    let result = run();
+
+    match result {
+        Err(error) => {
+            let stderr = std::io::stderr();
+            default_error_handler(&error, &mut stderr.lock());
+            process::exit(1);
+        }
+        Ok(false) => {
+            process::exit(1);
+        }
+        Ok(true) => {
+            process::exit(0);
+        }
+    }
+}
+
 #[cfg(test)]
 mod markdown_tests {
     use super::*;
@@ -556,23 +574,5 @@ mod markdown_tests {
     fn no_delegate_stdin_without_language() {
         let inputs = vec![Input::stdin()];
         assert!(!should_delegate_markdown(&inputs, None, "mdcat"));
-    }
-}
-
-fn main() {
-    let result = run();
-
-    match result {
-        Err(error) => {
-            let stderr = std::io::stderr();
-            default_error_handler(&error, &mut stderr.lock());
-            process::exit(1);
-        }
-        Ok(false) => {
-            process::exit(1);
-        }
-        Ok(true) => {
-            process::exit(0);
-        }
     }
 }
