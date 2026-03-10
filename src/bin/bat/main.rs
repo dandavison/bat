@@ -12,7 +12,7 @@ mod input;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::io;
-use std::io::{BufReader, Write};
+use std::io::{BufReader, IsTerminal, Write};
 use std::path::Path;
 use std::process;
 use std::process::Command;
@@ -474,7 +474,9 @@ fn run() -> Result<bool> {
                     .get_one::<String>("markdown")
                     .map(|s| s.as_str())
                     .unwrap_or("mdcat");
-                if should_delegate_markdown(&inputs, config.language, markdown_cmd) {
+                if io::stdout().is_terminal()
+                    && should_delegate_markdown(&inputs, config.language, markdown_cmd)
+                {
                     exec_markdown(&inputs, markdown_cmd);
                 }
                 run_controller(inputs, &config, cache_dir)
